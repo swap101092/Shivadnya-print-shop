@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Print Shop - Online Order</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --dark: #0f172a;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --green: #16a34a;
+      --orange: #ea580c;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--dark); padding: 14px; }
+    .container { max-width: 740px; margin: 0 auto; }
+    .header { text-align: center; margin-bottom: 14px; }
+    .header h1 { margin: 0; font-size: 24px; color: var(--primary); }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      flex: 1; padding: 10px; border: 1px solid var(--border);
+      background: #fff; border-radius: 8px; cursor: pointer; font-weight: 600;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .card {
+      background: var(--card); padding: 16px; border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 14px;
+    }
+    label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 13.5px; }
+    input, select, button {
+      width: 100%; padding: 9px 10px; border-radius: 8px;
+      border: 1px solid var(--border); font-size: 14.5px;
+    }
+    input[readonly] { background: #e2e8f0; font-weight: 700; cursor: not-allowed; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
+    .file-list { margin-top: 8px; font-size: 13px; background: #f8fafc; padding: 10px; border-radius: 8px; }
+    .file-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px dashed #cbd5e1; gap: 8px; }
+    .remove-btn {
+      width: auto; padding: 3px 8px; background: #fee2e2; color: #dc2626;
+      border: none; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: 700;
+    }
+    .price-box {
+      background: #eff6ff; border: 1px solid #bfdbfe; padding: 14px;
+      border-radius: 10px; margin: 12px 0;
+    }
+    .price-total { font-size: 24px; font-weight: 800; color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; border: none; font-weight: 700; cursor: pointer; margin-top: 8px; }
+    .btn-secondary { background: #0f172a; color: #fff; border: none; font-weight: 600; cursor: pointer; margin-top: 8px; }
+    .btn-clear { background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; font-weight: 700; cursor: pointer; margin-top: 8px; }
+    .btn-whatsapp { background: var(--green); color: #fff; border: none; font-weight: 700; cursor: pointer; margin-top: 8px; }
+    .btn-upi { background: #7c3aed; color: #fff; border: none; font-weight: 700; cursor: pointer; margin-top: 8px; }
+    .btn-reprint { background: var(--orange); color: #fff; border: none; font-weight: 700; cursor: pointer; padding: 6px; font-size: 13px; }
+    .disabled-note { font-size: 12px; color: #dc2626; margin-top: 4px; display: none; }
+    .token-box {
+      display: none; text-align: center; background: #dcfce7;
+      border: 2px solid var(--green); padding: 16px; border-radius: 12px; margin-top: 14px;
+    }
+    .order-item {
+      border: 1px solid var(--border); padding: 12px; border-radius: 8px;
+      margin-bottom: 10px; background: #f8fafc;
+    }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .hidden { display: none; }
+    .hint { font-size: 11.5px; color: #475569; margin-top: 3px; }
+    .reprint-badge { background: #ffedd5; color: #c2410c; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; margin-left: 6px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>🖨️ Smart Print Shop</h1>
+    <p style="margin:4px 0 0; font-size:13px; color:#475569;">File upload kara • Price paha • Direct Payment & Token gheya</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('customer')">Customer Order</button>
+    <button class="tab-btn" onclick="switchTab('admin')">Shop Admin (PC Print & Rates)</button>
+  </div>
+
+  <!-- CUSTOMER SECTION -->
+  <div id="customerTab">
+    <div class="card">
+      <label>1. File Upload Kara (Ekach veli anek OR One-by-One add kara)</label>
+      <input type="file" id="fileInput" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="handleFiles(event)" />
+      <div class="btn-row">
+        <button type="button" class="btn-secondary" style="font-size:13.5px; margin-top:8px;" onclick="document.getElementById('fileInput').click()">
+          ➕ Ajun File Add Kara
+        </button>
+        <button type="button" class="btn-clear" style="font-size:13.5px; margin-top:8px;" onclick="clearAllFiles()">
+          🗑️ Clear All Files
+        </button>
+      </div>
+      <div id="fileList" class="file-list">Ajun kontihi file select keleli nahi.</div>
+      <button type="button" class="btn-whatsapp" style="font-size:13.5px;" onclick="openWhatsAppFileHint()">
+        📲 WhatsApp madhil file pathvaychi aahe? (Click kara)
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div>
+          <label>Customer Naav / Mobile No.</label>
+          <input type="text" id="custName" placeholder="e.g. Rahul - 9876543210" />
+        </div>
+        <div>
+          <label>Total Pages (Locked - Auto Count)</label>
+          <input type="number" id="totalPages" value="0" readonly />
+          <div class="hint">Customer he pages badlu shakat nahi.</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Page Selection (Konte pages print karayche?)</label>
+          <input type="text" id="pageRange" placeholder="e.g. 1-3, 5 (All sathi blank theva)" oninput="calculatePrice()" />
+          <div class="hint">Udaharan: <b>1-5</b> kinva <b>1, 3, 6-8</b></div>
+        </div>
+        <div>
+          <label>Selected Pages (Auto Count)</label>
+          <input type="text" id="selectedPagesCount" value="0 pages" readonly />
+          <div class="hint">Range taklyavar automatic update hoil.</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Print Type (Color / B&W)</label>
+          <select id="printColor" onchange="handleColorChange()">
+            <option value="bw">Black & White</option>
+            <option value="color">Color Print (₹5/pg)</option>
+          </select>
+        </div>
+        <div>
+          <label>Print Side (One / Two Side)</label>
+          <select id="printSide" onchange="calculatePrice()">
+            <option value="one">One Side</option>
+            <option value="two">Two Side (Quantity Nimmi)</option>
+          </select>
+          <div id="twoSideNote" class="disabled-note">Color print sathi Two-Side option band aahe.</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Pages per sheet (1 page var kiti pages?)</label>
+          <select id="layout" onchange="calculatePrice()">
+            <option value="1">1 page per sheet (Normal)</option>
+            <option value="2">2 pages per sheet</option>
+            <option value="2f2b">2 Front + 2 Back (4 on 1 - ₹2/sheet)</option>
+            <option value="4">4 pages per sheet (₹2/sheet)</option>
+            <option value="6">6 pages per sheet (₹5/sheet)</option>
+            <option value="9">9 pages per sheet (₹5/sheet)</option>
+            <option value="16">16 pages per sheet (₹5/sheet)</option>
+          </select>
+        </div>
+        <div>
+          <label>Binding karayche aahe ka?</label>
+          <select id="binding" onchange="calculatePrice()">
+            <option value="no">Nahi (₹0)</option>
+            <option value="spiral">Spiral Binding (+₹<span id="bindRateLabel">30</span>)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Copies (Sets)</label>
+          <input type="number" id="copies" value="1" min="1" oninput="calculatePrice()" />
+        </div>
+        <div>
+          <label>Effective Sheets / Quantity</label>
+          <input type="text" id="effectiveSheets" readonly />
+        </div>
+      </div>
+
+      <div class="price-box">
+        <div style="font-size:13px; color:#334155;" id="priceBreakdown">Calculation...</div>
+        <div class="price-total">Total: ₹<span id="finalPrice">0</span></div>
+        <div class="hint" id="liveRatesHint"></div>
+      </div>
+
+      <button class="btn-upi" onclick="payViaUPI()">💳 Direct UPI Payment Kara</button>
+      <button class="btn-primary" onclick="submitOrder()">✅ Order Send Kara & Token No. Gheya</button>
+
+      <div id="tokenBox" class="token-box">
+        <h2 style="margin:0; color:#15803d;">Order Sent! 🎉</h2>
+        <p style="font-size:18px; margin:8px 0;">Tumcha Token No: <strong id="tokenNumber"></strong></p>
+        <button class="btn-whatsapp" onclick="sendToWhatsApp()">📲 Hi Order + File details WhatsApp var Send Kara</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHOP ADMIN (PC PRINT & SETTINGS) SECTION -->
+  <div id="adminTab" class="hidden">
+    <div class="card">
+      <h3 style="margin:0 0 10px; font-size:16px;">💰 Price Settings (Change Kara)</h3>
+      <div class="row">
+        <div>
+          <label>B&W Rate (1 to 5 sheets) ₹/pg</label>
+          <input type="number" step="0.5" id="rateFirst5" value="2" />
+        </div>
+        <div>
+          <label>B&W Rate (6+ sheets astil tr) ₹/pg</label>
+          <input type="number" step="0.5" id="rateExtra" value="1.5" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Color Print Rate (1 to 5 sheets) ₹/pg</label>
+          <input type="number" step="0.5" id="rateColorFirst5" value="5" />
+        </div>
+        <div>
+          <label>Color Rate (6+ sheets astil tr) ₹/pg</label>
+          <input type="number" step="0.5" id="rateColorExtra" value="5" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>4 on 1 Page Rate ₹/sheet</label>
+          <input type="number" step="0.5" id="rateLayout4" value="2" />
+        </div>
+        <div>
+          <label>6 / 9 / 16 on 1 Page Rate ₹/sheet</label>
+          <input type="number" step="0.5" id="rateLayoutHigh" value="5" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Spiral Binding Charge ₹</label>
+          <input type="number" id="rateBinding" value="30" />
+        </div>
+        <div style="display:flex; align-items:flex-end;">
+          <button class="btn-primary" style="margin-top:0;" onclick="saveRates()">💾 Save New Prices</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px; font-size:16px;">🖨️ Printer Selection & Orders (Print / Reprint)</h3>
+      <div class="row">
+        <div>
+          <label>Printer Select Kara (Add / Choose)</label>
+          <input type="text" id="printerName" list="printerList" placeholder="Type or select printer..." value="HP LaserJet (B&W)" />
+          <datalist id="printerList">
+            <option value="HP LaserJet (B&W)">
+            <option value="Canon / Epson (Color)">
+            <option value="Ricoh / Kyocera (Duplex)">
+            <option value="Microsoft Print to PDF">
+          </datalist>
+        </div>
+        <div>
+          <label>Print Mode (Auto / Manual)</label>
+          <select id="printMode">
+            <option value="manual">Manual Print (Print Dialog open hoil)</option>
+            <option value="auto">Auto Print (Direct Print Trigger)</option>
+          </select>
+        </div>
+      </div>
+      <div id="ordersList">Ajun kontihi order aaleli nahi.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SHOP_UPI_ID = "shindeswapnil1992-3@oksbi"; // Tuza UPI ID tak
+  const SHOP_NAME = "Shivadnya Kirana And General Stores";
+  const SHOP_WHATSAPP = "918007409493";
+
+  if (window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+
+  let uploadedFiles = [];
+  let orders = JSON.parse(localStorage.getItem("printOrders") || "[]");
+  const defaultRates = {
+    first5: 2,
+    extra: 1.5,
+    colorFirst5: 5,
+    colorExtra: 5,
+    layout4: 2,
+    layoutHigh: 5,
+    binding: 30
+  };
+  let rates = Object.assign({}, defaultRates);
+  let lastOrder = null;
+
+  function loadRatesUI() {
+    document.getElementById("rateFirst5").value = rates.first5;
+    document.getElementById("rateExtra").value = rates.extra;
+    document.getElementById("rateColorFirst5").value = rates.colorFirst5;
+    document.getElementById("rateColorExtra").value = rates.colorExtra;
+    document.getElementById("rateLayout4").value = rates.layout4;
+    document.getElementById("rateLayoutHigh").value = rates.layoutHigh;
+    document.getElementById("rateBinding").value = rates.binding;
+    document.getElementById("bindRateLabel").innerText = rates.binding;
+    const colorOption = document.querySelector('#printColor option[value="color"]');
+    if (colorOption) colorOption.text = `Color Print (₹${rates.colorFirst5}/pg)`;
+    document.getElementById("liveRatesHint").innerText =
+      `B&W: 1-5 pg = ₹${rates.first5}/pg | 6+ pg = ₹${rates.extra}/pg (All) • Color: ₹${rates.colorFirst5}/pg • 4-on-1: ₹${rates.layout4}/sheet • 6+/1: ₹${rates.layoutHigh}/sheet`;
+  }
+
+  function saveRates() {
+    rates = {
+      first5: parseFloat(document.getElementById("rateFirst5").value || 2),
+      extra: parseFloat(document.getElementById("rateExtra").value || 1.5),
+      colorFirst5: parseFloat(document.getElementById("rateColorFirst5").value || 5),
+      colorExtra: parseFloat(document.getElementById("rateColorExtra").value || 5),
+      layout4: parseFloat(document.getElementById("rateLayout4").value || 2),
+      layoutHigh: parseFloat(document.getElementById("rateLayoutHigh").value || 5),
+      binding: parseFloat(document.getElementById("rateBinding").value || 30)
+    };
+    loadRatesUI();
+    calculatePrice();
+    alert("Navin prices save zalya!");
+  }
+
+  function switchTab(tab) {
+    document.getElementById("customerTab").classList.toggle("hidden", tab !== "customer");
+    document.getElementById("adminTab").classList.toggle("hidden", tab !== "admin");
+    const btns = document.querySelectorAll(".tab-btn");
+    btns[0].classList.toggle("active", tab === "customer");
+    btns[1].classList.toggle("active", tab === "admin");
+    if (tab === "admin") renderOrders();
+  }
+
+  async function handleFiles(event) {
+    const newFiles = Array.from(event.target.files);
+    for (const file of newFiles) {
+      let pages = 1;
+      if (file.type === "application/pdf") {
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          pages = pdf.numPages;
+        } catch (e) {
+          pages = 1;
+        }
+      }
+      uploadedFiles.push({ name: file.name, pages });
+    }
+    event.target.value = "";
+    renderFileList();
+  }
+
+  function removeFile(index) {
+    uploadedFiles.splice(index, 1);
+    renderFileList();
+  }
+
+  function clearAllFiles() {
+    uploadedFiles = [];
+    renderFileList();
+  }
+
+  function renderFileList() {
+    const listDiv = document.getElementById("fileList");
+    if (uploadedFiles.length === 0) {
+      listDiv.innerText = "Ajun kontihi file select keleli nahi.";
+      document.getElementById("totalPages").value = 0;
+      calculatePrice();
+      return;
+    }
+
+    let totalPages = 0;
+    listDiv.innerHTML = uploadedFiles.map((f, idx) => {
+      totalPages += f.pages;
+      return `
+        <div class="file-item">
+          <span style="flex:1; word-break:break-all;">📄 ${f.name}</span>
+          <strong>${f.pages} pg</strong>
+          <button type="button" class="remove-btn" onclick="removeFile(${idx})">✖</button>
+        </div>
+      `;
+    }).join("");
+
+    document.getElementById("totalPages").value = totalPages;
+    calculatePrice();
+  }
+
+  function parsePageRange(rangeStr, maxPages) {
+    if (maxPages <= 0) return 0;
+    if (!rangeStr || !rangeStr.trim()) return maxPages;
+    const pages = new Set();
+    const parts = rangeStr.split(",");
+    for (let part of parts) {
+      part = part.trim();
+      if (part.includes("-")) {
+        const [start, end] = part.split("-").map(n => parseInt(n.trim()));
+        if (!isNaN(start) && !isNaN(end)) {
+          for (let i = Math.max(1, start); i <= Math.min(maxPages, end); i++) {
+            pages.add(i);
+          }
+        }
+      } else {
+        const num = parseInt(part);
+        if (!isNaN(num) && num >= 1 && num <= maxPages) {
+          pages.add(num);
+        }
+      }
+    }
+    return pages.size > 0 ? pages.size : maxPages;
+  }
+
+  function handleColorChange() {
+    const color = document.getElementById("printColor").value;
+    const sideSelect = document.getElementById("printSide");
+    const note = document.getElementById("twoSideNote");
+
+    if (color === "color") {
+      sideSelect.value = "one";
+      sideSelect.querySelector('option[value="two"]').disabled = true;
+      note.style.display = "block";
+    } else {
+      sideSelect.querySelector('option[value="two"]').disabled = false;
+      note.style.display = "none";
+    }
+    calculatePrice();
+  }
+
+  function calculatePrice() {
+    const totalPages = Math.max(0, parseInt(document.getElementById("totalPages").value || "0"));
+    const rangeStr = document.getElementById("pageRange").value;
+    const selectedPages = parsePageRange(rangeStr, totalPages);
+
+    document.getElementById("selectedPagesCount").value =
+      selectedPages + (selectedPages === 1 ? " page" : " pages");
+
+    if (selectedPages === 0) {
+      document.getElementById("effectiveSheets").value = "0 sheets";
+      document.getElementById("finalPrice").innerText = "0";
+      document.getElementById("priceBreakdown").innerText = "Krupaya aadhi file upload kara.";
+      return { totalPages: 0, selectedPages: 0, totalSheets: 0, total: 0 };
+    }
+
+    const color = document.getElementById("printColor").value;
+    const side = document.getElementById("printSide").value;
+    const layout = document.getElementById("layout").value;
+    const binding = document.getElementById("binding").value;
+    const copies = Math.max(1, parseInt(document.getElementById("copies").value || "1"));
+
+    let divisor = 1;
+    if (layout === "2") divisor = 2;
+    else if (layout === "2f2b" || layout === "4") divisor = 4;
+    else if (layout === "6") divisor = 6;
+    else if (layout === "9") divisor = 9;
+    else if (layout === "16") divisor = 16;
+
+    let adjustedPages = Math.ceil(selectedPages / divisor);
+    let sheets = (side === "two" && color === "bw")
+      ? Math.ceil(adjustedPages / 2)
+      : adjustedPages;
+
+    const totalSheets = sheets * copies;
+    document.getElementById("effectiveSheets").value = totalSheets + " sheets";
+
+    let rawPrintCost = 0;
+    if (layout === "4" || layout === "2f2b") {
+      rawPrintCost = totalSheets * rates.layout4;
+    } else if (layout === "6" || layout === "9" || layout === "16") {
+      rawPrintCost = totalSheets * rates.layoutHigh;
+    } else if (color === "color") {
+      rawPrintCost = totalSheets <= 5
+        ? totalSheets * rates.colorFirst5
+        : totalSheets * rates.colorExtra;
+    } else {
+      rawPrintCost = totalSheets <= 5
+        ? totalSheets * rates.first5
+        : totalSheets * rates.extra;
+    }
+
+    const printCost = Math.round(rawPrintCost);
+    const bindingCost = Math.round(binding === "spiral" ? rates.binding * copies : 0);
+    const total = printCost + bindingCost;
+
+    document.getElementById("finalPrice").innerText = total;
+    document.getElementById("priceBreakdown").innerText =
+      `Print: ₹${printCost} (${totalSheets} sheets) + Binding: ₹${bindingCost}`;
+    return { totalPages, selectedPages, totalSheets, total, rangeStr };
+  }
+
+  function payViaUPI() {
+    const { total } = calculatePrice();
+    if (total <= 0) return alert("Aadhi file upload kara!");
+    const upiUrl = `upi://pay?pa=${SHOP_UPI_ID}&pn=${encodeURIComponent(SHOP_NAME)}&am=${total}&cu=INR`;
+    window.location.href = upiUrl;
+  }
+
+  function submitOrder() {
+    const calc = calculatePrice();
+    if (calc.totalSheets <= 0) return alert("Aadhi file upload kara!");
+    const token = "P-" + Math.floor(1000 + Math.random() * 9000);
+    const order = {
+      token,
+      name: document.getElementById("custName").value || "Walk-in Customer",
+      color: document.getElementById("printColor").value === "color" ? "COLOR" : "B&W",
+      side: document.getElementById("printSide").value === "two" ? "Two-Side" : "One-Side",
+      layout: document.getElementById("layout").value,
+      range: calc.rangeStr ? `${calc.rangeStr} (${calc.selectedPages} pg)` : `All Pages (${calc.selectedPages} pg)`,
+      binding: document.getElementById("binding").value === "spiral" ? "Yes (Spiral)" : "No",
+      copies: document.getElementById("copies").value,
+      sheets: calc.totalSheets,
+      total: String(calc.total),
+      files: uploadedFiles.map(f => f.name).join(", ") || "WhatsApp File",
+      reprints: 0
+    };
+
+    lastOrder = order;
+    orders.unshift(order);
+    localStorage.setItem("printOrders", JSON.stringify(orders));
+
+    document.getElementById("tokenNumber").innerText = "#" + token;
+    document.getElementById("tokenBox").style.display = "block";
+  }
+
+  function sendToWhatsApp() {
+    if (!lastOrder) return;
+    const msg =
+      `🖨️ *New Print Order*\n` +
+      `Token No: #${lastOrder.token}\n` +
+      `Name: ${lastOrder.name}\n` +
+      `Files: ${lastOrder.files}\n` +
+      `Pages: ${lastOrder.range}\n` +
+      `Type: ${lastOrder.color} | ${lastOrder.side}\n` +
+      `Layout: ${lastOrder.layout}\n` +
+      `Binding: ${lastOrder.binding}\n` +
+      `Sheets: ${lastOrder.sheets} | Copies: ${lastOrder.copies}\n` +
+      `Total Amount: ₹${lastOrder.total}\n\n` +
+      `*(Krupaya file ithe attach kara)*`;
+    window.open(`https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent(msg)}`, "_blank");
+  }
+
+  function openWhatsAppFileHint() {
+    const msg = "Namaskar, mala print sathi file pathvaychi aahe:";
+    window.open(`https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent(msg)}`, "_blank");
+  }
+
+  function renderOrders() {
+    const div = document.getElementById("ordersList");
+    if (orders.length === 0) {
+      div.innerHTML = "Ajun kontihi order aaleli nahi.";
+      return;
+    }
+    div.innerHTML = orders.map((o, idx) => `
+      <div class="order-item">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <strong>#${o.token} — ${o.name}</strong>
+            ${o.reprints > 0 ? `<span class="reprint-badge">Reprint #${o.reprints}</span>` : ""}
+          </div>
+          <span style="font-weight:700; color:#2563eb;">₹${o.total}</span>
+        </div>
+        <div style="font-size:13px; margin:4px 0; color:#334155;">
+          ${o.color} | ${o.side} | Layout: ${o.layout} | Pages: ${o.range} | Binding: ${o.binding}<br/>
+          Files: ${o.files} (${o.sheets} sheets)
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" style="margin-top:0; padding:6px; font-size:13px;" onclick="printOrder(${idx}, false)">
+            🖨️ Print Now
+          </button>
+          <button class="btn-reprint" onclick="printOrder(${idx}, true)">
+            🔁 Reprint
+          </button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function printOrder(index, isReprint) {
+    const order = orders[index];
+    const printer = document.getElementById("printerName").value;
+    const mode = document.getElementById("printMode").value;
+
+    if (isReprint) {
+      order.reprints = (order.reprints || 0) + 1;
+      localStorage.setItem("printOrders", JSON.stringify(orders));
+      renderOrders();
+    }
+
+    const label = isReprint ? `REPRINT (#${order.reprints})` : "PRINT";
+    if (mode === "auto") {
+      alert(`${label} - AUTO PRINT MODE:\nToken #${order.token}\nPrinter: ${printer}\nType: ${order.color}\n\nPrint job pathavla jaat aahe.`);
+      window.print();
+    } else {
+      alert(`${label} - MANUAL PRINT MODE:\nPrinter select kara: ${printer}\nOrder Type: ${order.color}`);
+      window.print();
+    }
+  }
+
+  loadRatesUI();
+  calculatePrice();
+</script>
+</body>
+</html>
